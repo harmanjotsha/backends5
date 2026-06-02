@@ -17,7 +17,6 @@ connectDB();
 const app = express();
 
 // --- SECURITY MIDDLEWARES ---
-// Set security HTTP headers (adjust content security policy to allow CSS fonts and fetch CDN frameworks)
 app.use(
   helmet({
     contentSecurityPolicy: {
@@ -33,69 +32,66 @@ app.use(
   })
 );
 
-// Enable Cross-Origin Resource Sharing (CORS)
+// Enable CORS
 app.use(cors());
 
-// Parse incoming body payloads
+// Body parser
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
-// --- REQUEST LOGGING ---
+// --- LOGGING ---
 if (process.env.NODE_ENV === 'development' || !process.env.NODE_ENV) {
   app.use(morgan('dev'));
 } else {
   app.use(morgan('combined'));
 }
 
-// --- RATE LIMITING ---
-// Restrict requests to protect backend resources from brute force or DDoS in lab trials
+// --- RATE LIMIT ---
 const limiter = rateLimit({
-  windowMs: 10 * 60 * 1000, // 10 minutes window
-  max: 300, // Limit each IP to 300 requests per 10 minutes
+  windowMs: 10 * 60 * 1000,
+  max: 300,
   message: {
     success: false,
-    error: 'Too many requests from this IP. Please try again after 10 minutes.'
+    error: 'Too many requests. Try again later.'
   },
   standardHeaders: true,
   legacyHeaders: false
 });
 app.use('/api/', limiter);
 
-// --- MOUNT API ROUTES ---
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/courses', require('./routes/courses'));
-app.use('/api/enrollments', require('./routes/enrollments'));
+// --- ROOT FIX (IMPORTANT FIX) ---
+app.get('/', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: "ApexLMS Backend is running 🚀"
+  });
+});
 
-// --- SERVE SPANNING FRONTEND WEB PORTAL ---
-// Removed: This API is purely backend.
-
-// Server health check gateway
+// --- HEALTH CHECK ---
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     success: true,
-    message: 'ApexLMS Learning Management API Gateway is operational',
+    message: 'ApexLMS API is working fine',
     timestamp: new Date()
   });
 });
 
-// --- GLOBAL EXCEPTION INTERCEPTOR ---
+// --- ROUTES ---
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/courses', require('./routes/courses'));
+app.use('/api/enrollments', require('./routes/enrollments'));
+
+// --- ERROR HANDLER ---
 app.use(errorHandler);
 
-// --- SERVER BIND PORT ---
+// --- SERVER START ---
 const PORT = process.env.PORT || 5000;
 const server = app.listen(PORT, () => {
-  console.log(`\n\x1b[36m==================================================\x1b[0m`);
-  console.log(`\x1b[35m       ApexLMS - Learning Management Server       \x1b[0m`);
-  console.log(`\x1b[36m==================================================\x1b[0m`);
-  console.log(`\x1b[32m[Server Ready] Running in \x1b[1m${process.env.NODE_ENV || 'development'}\x1b[22m mode on port \x1b[1m${PORT}\x1b[22m\x1b[0m`);
-  console.log(`\x1b[34m[Local URL]    http://localhost:${PORT}\x1b[0m`);
-  console.log(`\x1b[36m==================================================\x1b[0m\n`);
+  console.log(`Server running on port ${PORT}`);
 });
 
-// Graceful rejection handles
-process.on('unhandledRejection', (err, promise) => {
-  console.error(`\x1b[31m[Unhandled Rejection Detected] Error:\x1b[0m ${err.message}`);
-  if (process.env.NODE_ENV === 'production') {
-    server.close(() => process.exit(1));
-  }
+// --- ERROR HANDLING ---
+process.on('unhandledRejection', (err) => {
+  console.error("Unhandled Rejection:", err.message);
+  server.close(() => process.exit(1));
 });
